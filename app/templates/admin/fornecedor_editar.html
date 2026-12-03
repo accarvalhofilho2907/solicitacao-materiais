@@ -8,13 +8,16 @@
       <div class="form-check"><input class="form-check-input" type="checkbox" name="is_fornecedor" value="1" id="isF" {{ 'checked' if f.is_fornecedor }}><label class="form-check-label small" for="isF">Fornecedor</label></div>
       <div class="form-check"><input class="form-check-input" type="checkbox" name="is_empresa_interna" value="1" id="isE" {{ 'checked' if f.is_empresa_interna }}><label class="form-check-label small" for="isE">Empresa interna</label></div>
     </div>
+    <!-- [03/12 #65] CNPJ primeiro, com busca automática (BrasilAPI) -->
+    <div class="row g-2 mb-1">
+      <div class="col-8"><label class="form-label">CNPJ</label><input name="cnpj" id="cnpjNovo" class="form-control" value="{{ f.cnpj or '' }}" inputmode="numeric" onblur="validaCnpjNovo(); buscarCnpj(this.form)">
+        {% if not f.cnpj %}<div class="form-text text-warning">Cadastro antigo sem CNPJ — complete para tirar da lista de pendências.</div>{% endif %}</div>
+      <div class="col-4 d-flex align-items-end"><button type="button" class="btn btn-outline-secondary w-100" onclick="buscarCnpj(this.form)">🔎 Buscar</button></div>
+    </div>
+    <div class="mb-2"><span id="cnpjMsg" class="small text-muted"></span></div>
     <div class="mb-2"><label class="form-label">Razão Social</label><input name="razao_social" class="form-control" value="{{ f.razao_social or '' }}"></div>
     <div class="mb-2"><label class="form-label">Nome Fantasia</label><input name="nome_fantasia" class="form-control" value="{{ f.nome_fantasia or '' }}"></div>
-    <div class="row g-2 mb-2">
-      <div class="col-7"><label class="form-label">CNPJ</label><input name="cnpj" id="cnpjNovo" class="form-control" value="{{ f.cnpj or '' }}" inputmode="numeric" onblur="validaCnpjNovo()">
-        {% if not f.cnpj %}<div class="form-text text-warning">Cadastro antigo sem CNPJ — complete para tirar da lista de pendências.</div>{% endif %}</div>
-      <div class="col-5"><label class="form-label">Insc. Estadual</label><input name="inscricao_estadual" class="form-control" value="{{ f.inscricao_estadual or '' }}"></div>
-    </div>
+    <div class="mb-2"><label class="form-label">Insc. Estadual</label><input name="inscricao_estadual" class="form-control" value="{{ f.inscricao_estadual or '' }}"></div>
     <div class="mb-2"><label class="form-label">E-mail</label><input name="email" type="email" class="form-control" value="{{ f.email or '' }}"></div>
     <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="usa_email" value="1" id="ue" {{ 'checked' if f.usa_email }}><label class="form-check-label small" for="ue">Contatar por e-mail</label></div>
     <div class="mb-2"><label class="form-label">Nome do contato</label><input name="contato_nome" class="form-control" value="{{ f.contato_nome or '' }}"></div>
@@ -67,4 +70,5 @@ function buscaCep(sufixo){
   }).catch(function(){ if(msg){ msg.textContent='sem internet — preencha manualmente'; msg.className='small text-danger'; } });
 }
 </script>
+{% include '_cnpj_busca.html' %}
 {% endblock %}

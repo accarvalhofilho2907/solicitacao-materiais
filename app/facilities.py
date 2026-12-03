@@ -618,15 +618,16 @@ def programacao():
 
     # [fix] datas selecionadas: agora aceita MULTIPLAS (?datas=2026-09-17&datas=2026-09-18),
     # acumulando ao clicar em vez de substituir a selecao anterior.
-    datas_sel_str = request.args.getlist("datas") or [request.args.get("data") or date.today().strftime("%Y-%m-%d")]
+    # [03/12 #61] a filtragem por dia agora é CLIENT-SIDE (sem recarregar): a rota renderiza a
+    # janela inteira (14 dias) e o JS filtra por data-dia. `datas`/`data` na URL (links antigos)
+    # só definem a seleção INICIAL; sem eles, vêm TODOS os dias da janela selecionados.
+    datas_sel_str = request.args.getlist("datas") or ([request.args.get("data")] if request.args.get("data") else [])
     datas_sel = []
     for s in datas_sel_str:
         try:
             datas_sel.append(datetime.strptime(s, "%Y-%m-%d").date())
         except ValueError:
             continue
-    if not datas_sel:
-        datas_sel = [date.today()]
 
     # [fix] navegação de semana INDEPENDENTE da data selecionada — offset explícito (?semana=N),
     # não mais calculado a partir do dia clicado (senão clicar num dia "pulava" a janela do calendário).
@@ -641,9 +642,13 @@ def programacao():
     # [23/09] garante que atividades FIXA ativas já tenham dias gerados até a data mais
     # distante que esta tela pode mostrar (fim da janela do calendário, ou a data selecionada
     # mais distante, o que for maior) — cobre o caso de "pular pra daqui 90 dias".
+    if not datas_sel:
+        datas_sel = [inicio_janela + timedelta(days=i) for i in range(14)]
     _garantir_dias_fixa_ate(max(fim_janela, max(datas_sel)))
 
-    q = AtividadeDia.query.filter(AtividadeDia.data.in_(datas_sel))
+    # [03/12 #61] carrega a janela inteira (mais qualquer data de ?datas= fora dela)
+    ini_q, fim_q = min(inicio_janela, min(datas_sel)), max(fim_janela, max(datas_sel))
+    q = AtividadeDia.query.filter(AtividadeDia.data >= ini_q, AtividadeDia.data <= fim_q)
     if ids_permitidas:
         q = q.join(AtividadeGrupo).filter(db.or_(AtividadeGrupo.planta_id.in_(ids_permitidas),
                                                   AtividadeGrupo.planta_id.is_(None)))
@@ -713,6 +718,11 @@ def programacao_nova():
     if not tem_horimetro:
         maquina_horimetro_id = None
     quilometragem_ativa = request.form.get("quilometragem_ativa") == "1"  # [25/09 terceira leva]
+    # [03/12 #57] Horímetro e Quilometragem são mutuamente exclusivos — o front já impede,
+    # mas valida também no back (rejeita com flash em vez de priorizar um dos dois).
+    if tem_horimetro and quilometragem_ativa:
+        flash("Horímetro e Quilometragem de viagens são mutuamente exclusivos — marque apenas um dos dois.", "danger")
+        return redirect(url_for("facilities.programacao_nova"))
     data_inicio_str = request.form.get("data_inicio")
     unidade = request.form.get("unidade_duracao") or "dias"
     if not titulo or not data_inicio_str:
@@ -1177,6 +1187,13 @@ def preencher_dia(data_str):
         aviso_fallback = ("⚠️ Atenção: foto(s) salvas num armazenamento temporário (Cloudinary indisponível "
                           "no momento) — podem se perder no próximo deploy. Avise o administrador.")
 
+        # [03/12 #60] FOTO OBRIGATÓRIA no preenchimento (colaborador e encarregado/gestor, que
+        # passam por esta mesma rota). Vale foto nova OU já anexada no dia (edição). A foto do
+        # painel de horímetro/quilometragem é outro campo e NÃO conta como foto da atividade.
+        if not fotos and not (json.loads(dia.fotos_json) if dia.fotos_json else []):
+            flash("Anexe ao menos 1 foto da atividade — obrigatório para salvar o preenchimento.", "danger")
+            return redirect(url_for("facilities.preencher_dia", data_str=data_str))
+
         if dia.grupo.eh_fixa:
             # [19/09] Atividade FIXA: sem nenhuma métrica de progresso — só fotos + descrição,
             # que agora é OBRIGATÓRIA (confirmado por Antonio).
@@ -1354,8 +1371,18 @@ def preencher_finalizar_100(data_str):
         flash("Atividade fixa não usa esse botão.", "danger")
         return redirect(url_for("facilities.preencher_dia", data_str=data_str))
 
+    # [03/12 #60] "Finalizada 100%" também exige foto (nova ou já anexada ao dia); "Não
+    # executada" NÃO exige (decisão do Antonio). Valida ANTES de excluir os dias futuros.
+    fotos_novas, fotos_fallback_local = _salvar_fotos("fotos", maximo=4)
+    fotos_existentes = json.loads(dia.fotos_json) if dia.fotos_json else []
+    if not fotos_novas and not fotos_existentes:
+        flash("Anexe ao menos 1 foto para finalizar a atividade (100%).", "danger")
+        return redirect(url_for("facilities.preencher_dia", data_str=data_str))
+    if fotos_novas:
+        dia.fotos_json = json.dumps((fotos_existentes + fotos_novas)[:4])
+
     hoje = date.today()
-    futuros = AtividadeDia.query.filter(AtividadeDia.grupo_id == grupo.id,
+    futuros =AtividadeDia.query.filter(AtividadeDia.grupo_id == grupo.id,
                                         AtividadeDia.data > hoje,
                                         AtividadeDia.status != "APROVADA",
                                         AtividadeDia.id != dia.id).all()
@@ -1371,6 +1398,9 @@ def preencher_finalizar_100(data_str):
     dia.status = "AGUARDANDO_APROVACAO"
     db.session.add(RegistroPreenchimento(dia_id=dia.id, colaborador_id=colab_id, usuario_id=usuario_id, percentual=100))
     db.session.commit()
+    if fotos_fallback_local:
+        flash("⚠️ Atenção: foto(s) salvas num armazenamento temporário (Cloudinary indisponível "
+              "no momento) — podem se perder no próximo deploy. Avise o administrador.", "warning")
     flash("Atividade marcada como finalizada 100% — aguardando aprovação do Encarregado de Campo.", "success")
     return redirect(url_for("facilities.preencher_dia", data_str=data_str))
 

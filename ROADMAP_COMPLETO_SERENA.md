@@ -5016,3 +5016,101 @@ normalizacao no futuro, o driver psycopg (v3) tambem estara' instalado e disponi
 classe inteira de erro.
 
 PROXIMO PASSO: aguardando confirmacao do Antonio de que o proximo deploy sobe sem erro.
+
+### ================== SOLICITACAO REGISTRADA: QUARTA LEVA — ITENS DO ROADMAP DO SISTEMA (03/12) ==================
+NADA FOI IMPLEMENTADO — registrado conforme a regra fixa. Itens colados pelo Antonio a partir do
+botao "Copiar tudo" do ROADMAP interno do SIGA (modal em `base.html`; itens numerados #NN salvos via
+`admin.roadmap_itens`). Numeracao preservada.
+
+- #44 — LER PDF COM ORCAMENTO DA ECOFORTES. (Sem detalhe — perguntar o objetivo: extrair itens/
+  valores do PDF pra criar cotacao/orcamento no sistema? Ja existe leitura de PDF via `pdfplumber`.)
+- #57 — Checkboxes Horimetro e Quilometragem (criacao de atividade, `programacao_nova.html`) sao
+  MUTUAMENTE EXCLUSIVOS: marcar um desmarca/bloqueia o outro (JS no front + validacao no back).
+- #58 — Preencher Atividade (`preencher_dia.html`): botao switch "recolher/ampliar TODAS as
+  atividades". Padrao: AMPLIADO (reaproveita o collapse por card da terceira leva).
+- #60 — Preencher Atividade: foto OBRIGATORIA em todas as atividades, tanto pro colaborador quanto
+  pro encarregado (hoje fotos sao opcionais no preenchimento normal; validar no front e no back).
+  Duvida a confirmar: vale tambem pra "Atividade nao executada" e "Finalizada 100%"?
+- #61 — Programacao de Atividades: filtro SEM recarregar a pagina (hoje todo clique recarrega e
+  demora). Tabela abaixo do calendario ja vem com TODOS os dias da semana selecionados; clicar num
+  dia especifico filtra so' aquele; ajustar o filtro do cabecalho da tabela; botao
+  "Marcar/desmarcar todos". (Implica filtragem client-side em JS sobre linhas ja carregadas.)
+- #62 — Tela de Solicitacoes: ALTERAR EM LOTE informacoes das solicitacoes selecionadas, com botao
+  bem GENERICO (a definir quais campos entram — perguntar).
+- #63 — Trava de duplicacao de item anterior (solicitacao): impedir incluir item que ja existe/foi
+  incluido antes. Duvida: duplicado = mesmo produto na mesma solicitacao, ou em solicitacoes recentes?
+- #64 — Solicitacao de CANCELAMENTO de item, se outro usuario quiser (usuario pede cancelar item de
+  solicitacao de outro; fluxo de aprovacao a definir — perguntar quem aprova).
+- #65 — Em TODOS os cadastros com CNPJ: opcao de CNPJ primeiro, com BUSCA AUTOMATICA e preenchimento
+  de todas as informacoes (provavel API publica de CNPJ, ex.: BrasilAPI/ReceitaWS — confirmar fonte).
+- EXTRA (botao do roadmap): "Copiar tudo" (`copiarRoadmap()` em `base.html`) deve copiar SO' os itens
+  EM ABERTO (`!it.feito`), nao os ja marcados como feitos. Mudanca pequena, bem definida.
+
+PERGUNTAS EM ABERTO: #44 (objetivo), #60 (escopo), #62 (campos), #63 (definicao de duplicado),
+#64 (quem aprova), #65 (fonte de dados do CNPJ).
+
+PROXIMO PASSO: aguardando ordem explicita ("pode rodar"/"implementar") e respostas acima.
+
+### RESPOSTAS DO ANTONIO (03/12) — AINDA PENDENTE DE ORDEM
+- #44: CANCELADO (nao implementar).
+- #60: foto obrigatoria vale tambem pra "Atividade finalizada 100%", mas NAO pra "Atividade nao
+  executada" (resposta "so' finalizada"). Continua obrigatoria no preenchimento normal, pra
+  colaborador e encarregado.
+- #62: alteracao em lote com TODOS os campos possiveis da solicitacao (botao generico).
+- #63: duplicado = mesmo item em solicitacoes RECENTES (janela de 1 dia).
+- #65: confirmado — busca automatica de CNPJ por API publica (BrasilAPI/ReceitaWS).
+- #64: SEM RESPOSTA ainda (quem aprova o cancelamento pedido por outro usuario) — nao implementar
+  ate' definir.
+
+PROXIMO PASSO: aguardando "implementar" do Antonio (e a definicao do #64).
+
+### ================== QUARTA LEVA — IMPLEMENTADA E TESTADA (03/12) ==================
+ORDEM RECEBIDA pra implementar os itens #57, #58, #60, #61, #62, #63, #65 + "Copiar tudo". #44 cancelado
+e #64 sem definicao (NAO implementados). Testado em copia em /tmp (SQLite, test_client, Usuario e
+Colaborador admin); JS conferido so' com `node --check` (sem navegador real).
+
+- #57 (programacao_nova): checkboxes Horimetro/Quilometragem mutuamente exclusivos (JS `exclusivoHorKm`:
+  marcar um desmarca e desabilita o outro) + back rejeita com flash se vierem os dois (nada e' criado).
+  TESTADO: POST com os dois -> redireciona com erro, 0 grupos criados.
+- #58 (preencher_dia.html): switch "Ampliar/Recolher todas as atividades", padrao AMPLIADO, controla os
+  collapses `corpoCard<id>` via bootstrap.Collapse. TESTADO: presenca no HTML (clique real nao testado).
+- #60 FOTO OBRIGATORIA: `preencher_dia` POST (normal e FIXA) exige foto nova OU ja anexada ao dia;
+  `preencher_finalizar_100` agora aceita upload (form multipart + required) e exige foto; "nao executada"
+  NAO exige. Foto do painel de horimetro/km e' outro campo e nao conta. required no front.
+  Aprovar/Retificar (encarregado) NAO foram bloqueados (ja somam fotos extras ate 4; dias antigos sem
+  foto nao ficam travados). TESTADO: sem foto -> bloqueia (colab e Usuario/Colaborador admin); com foto
+  -> grava; finalizar 100 sem foto bloqueia e NAO marca o grupo; com foto finaliza; nao executada ok.
+- #61 (programacao): rota agora renderiza a JANELA inteira (14 dias) e o JS filtra por `data-dia`, sem
+  reload. Estado inicial = todos os dias marcados; clicar num dia isola; clicar em varios acumula;
+  desmarcar o ultimo volta a todos; botao "Marcar/desmarcar todos os dias"; filtros Excel dos cabecalhos
+  continuam (combinados com o filtro de dia) e ganharam "(Marcar/desmarcar todos)" nos valores; linha
+  "nenhuma atividade" dinamica. Navegar de semana continua recarregando (nao leva mais `datas`).
+  `?datas=`/`?data=` antigos so' definem a selecao inicial. Cancelada continua oculta por padrao.
+- #62 (admin/dashboard.html, lista de Solicitacoes): botao "Alterar em lote" (modal dentro do form da
+  tabela, usa os checkboxes ja existentes — vem tudo marcado por padrao, entao ha confirm com a contagem).
+  Rota `admin.alterar_em_lote` (POST /admin/solicitacoes/lote, admin_required). Campos (cada um com
+  checkbox "aplicar"): status, material, quantidade, unidade, fabricante, local, link, tipo, planta,
+  fornecedor definido, prazo cotacao, prazo recebimento, frete tipo/modalidade, transportadora, cidade de
+  retirada. Valida tudo antes de gravar; vazio em campo opcional = limpa; respeita plantas permitidas;
+  `_log` por solicitacao (trata Usuario x Colaborador); quantidade usa `_marcar_autor` + quantidade_original.
+  NAO envia e-mail por item (diferente do mudar_status individual). Nao ha campo "prioridade" no modelo.
+  TESTADO: status+qtd+fabricante+prazo+planta em 2 solicitacoes; qtd 0 rejeitada; Colaborador admin ok.
+- #63 (solicitante.nova): bloqueia criar solicitacao se o mesmo material (normalizado: sem acento, caixa,
+  espacos extras) ja foi criado nas ultimas 24h (qualquer solicitante, exceto CANCELADA), com aviso e link
+  pra solicitacao existente. Em Solicitacao cada registro e' 1 item. Rota admin "duplicar" nao e' travada
+  (duplicacao deliberada). TESTADO: duplicata (variando acento/caixa) bloqueada; apos 25h permitida.
+- #65 CNPJ: rota `geral.consulta_cnpj` (GET /cnpj/<14 digitos>, login_required): valida digitos
+  verificadores (util.cnpj_valido), chama BrasilAPI com timeout 6s e trata 404/timeout/erro de rede/JSON
+  invalido (JSON {ok, erro|dados}, nunca estoura). Snippet `templates/_cnpj_busca.html` (`buscarCnpj(form)`)
+  preenche razao, fantasia, CEP, logradouro, numero, complemento, bairro, cidade, UF, telefone, e-mail;
+  pergunta antes de substituir campos ja preenchidos. Aplicado em admin/fornecedores.html (novo) e
+  fornecedor_editar.html com CNPJ como PRIMEIRO campo + botao Buscar + busca ao sair do campo.
+  TESTADO com requests.get MOCKADO (200, 400 invalido, 404, timeout, conexao, anonimo->login).
+  PENDENTE: teste real contra a BrasilAPI (sandbox sem rede). NAO aplicado ainda em relatorios/carga.html
+  (nova empresa/transportadora) nem etiquetas.html — fluxos proprios com autocomplete; usar o mesmo snippet.
+- "Copiar tudo" (base.html `copiarRoadmap`): copia so' itens em aberto (!feito); se nao houver, copia/mostra
+  "Nenhum item em aberto"; texto de ajuda do modal atualizado.
+
+SMOKE: 13 URLs (Facilities, Admin/solicitacoes, Cadastros, Almox) = 200 como Usuario e como Colaborador admin.
+PENDENTE: teste de UI em navegador real (switch, calendario/filtros do #61, modal de lote, busca CNPJ);
+Postgres (so' SQLite); nenhuma coluna nova foi criada (sem mudanca em _light_migrate).

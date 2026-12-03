@@ -1,11 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
 <h4 class="mb-3">Nova solicitação</h4>
+{# [03/12 #63] aviso de duplicidade (mesmo item nas últimas 24h) com link pra solicitação existente #}
+{% if duplicada %}
+<div class="alert alert-warning">⚠️ Este item já foi incluído recentemente: <b>{{ duplicada.material }}</b> — solicitação
+  <a href="{{ url_for('solicitante.detalhe', sid=duplicada.id) }}" target="_blank">Nº {{ duplicada.id }}</a>
+  ({{ duplicada.criado_em.strftime('%d/%m/%Y %H:%M') }}, {{ duplicada.status_label }}). Não é possível incluir o mesmo item duas vezes em 24h.</div>
+{% endif %}
 <div class="card"><div class="card-body">
 <form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="row g-3">
-    <div class="col-md-8"><label class="form-label">Material *</label><input name="material" class="form-control" required></div>
+    <div class="col-md-8"><label class="form-label">Material *</label><input name="material" class="form-control" required value="{{ form.material if form else '' }}"></div>
     <div class="col-md-2"><label class="form-label">Quantidade *</label><input name="quantidade" type="number" min="1" value="1" class="form-control" required></div>
     <div class="col-md-2"><label class="form-label">Unidade</label>
       <input name="unidade_medida" class="form-control" list="listaUnidades" placeholder="Buscar...">

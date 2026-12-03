@@ -14,12 +14,15 @@
         <div class="form-check"><input class="form-check-input" type="checkbox" name="is_fornecedor" value="1" id="isF" checked><label class="form-check-label small" for="isF">Fornecedor</label></div>
         <div class="form-check"><input class="form-check-input" type="checkbox" name="is_empresa_interna" value="1" id="isE"><label class="form-check-label small" for="isE">Empresa interna</label></div>
       </div>
+      <!-- [03/12 #65] CNPJ primeiro, com busca automática (BrasilAPI) que preenche o restante -->
+      <div class="row g-2 mb-1">
+        <div class="col-8"><input name="cnpj" id="cnpjNovo" class="form-control" placeholder="CNPJ * (obrigatório) — digite pra buscar" inputmode="numeric" onblur="validaCnpjNovo(); buscarCnpj(this.form)"></div>
+        <div class="col-4"><button type="button" class="btn btn-outline-secondary w-100" onclick="buscarCnpj(this.form)">🔎 Buscar</button></div>
+      </div>
+      <div class="mb-2"><span id="cnpjMsg" class="small text-muted"></span></div>
       <div class="mb-2"><input name="razao_social" class="form-control" placeholder="Razão Social"></div>
       <div class="mb-2"><input name="nome_fantasia" class="form-control" placeholder="Nome Fantasia"></div>
-      <div class="row g-2 mb-2">
-        <div class="col-7"><input name="cnpj" id="cnpjNovo" class="form-control" placeholder="CNPJ * (obrigatório)" inputmode="numeric" onblur="validaCnpjNovo()"></div>
-        <div class="col-5"><input name="inscricao_estadual" class="form-control" placeholder="Insc. Estadual"></div>
-      </div>
+      <div class="mb-2"><input name="inscricao_estadual" class="form-control" placeholder="Insc. Estadual"></div>
       <div class="mb-2"><input name="email" type="email" class="form-control" placeholder="E-mail"></div>
       <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="usa_email" value="1" id="ue" checked><label class="form-check-label small" for="ue">Contatar por e-mail (entra no envio de cotação por e-mail)</label></div>
       <div class="mb-2"><input name="contato_nome" class="form-control" placeholder="Nome do contato"></div>
@@ -121,4 +124,5 @@ function buscaCep(sufixo){
     .catch(function(){ if(msg){ msg.textContent='sem internet — preencha manualmente'; msg.className='small text-danger'; } });
 }
 </script>
+{% include '_cnpj_busca.html' %}
 {% endblock %}

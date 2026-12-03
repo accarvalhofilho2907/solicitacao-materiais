@@ -1,0 +1,34 @@
+{# [03/12 #65] Snippet reutilizável de busca automática de CNPJ (BrasilAPI via /cnpj/<cnpj>).
+   Uso: {% include "_cnpj_busca.html" %} dentro do <form> que tem o campo name="cnpj" (id="cnpjNovo"),
+   um elemento <span id="cnpjMsg"> e, opcionalmente, um botão onclick="buscarCnpj(this.form)".
+   Preenche, pelo atributo name, os campos que existirem no form: razao_social, nome_fantasia, cep,
+   logradouro, numero, complemento, bairro, cidade, estado, telefone, email. Campos já preenchidos
+   NÃO são sobrescritos sem confirmação do usuário. #}
+<script>
+function buscarCnpj(form){
+  var campo = form.querySelector('[name="cnpj"]');
+  var msg = document.getElementById('cnpjMsg');
+  var d = (campo.value||'').replace(/\D/g,'');
+  if(d.length !== 14){ if(msg) msg.textContent=''; return; }
+  if(msg){ msg.textContent='buscando CNPJ...'; msg.className='small text-muted'; }
+  fetch('/cnpj/'+d, {credentials:'same-origin'})
+    .then(function(r){ return r.json().catch(function(){ return {ok:false, erro:'Resposta inválida'}; }); })
+    .then(function(j){
+      if(!j.ok){ if(msg){ msg.textContent=(j.erro||'Não encontrado')+' (preencha manualmente)'; msg.className='small text-danger'; } return; }
+      var dados = j.dados, conflitos = [], aplicar = [];
+      ['razao_social','nome_fantasia','cep','logradouro','numero','complemento','bairro','cidade','estado','telefone','email'].forEach(function(n){
+        var el = form.querySelector('[name="'+n+'"]');
+        if(!el || !dados[n]) return;
+        if((el.value||'').trim() && el.value.trim().toUpperCase() !== String(dados[n]).toUpperCase()) conflitos.push(n);
+        aplicar.push([el, dados[n]]);
+      });
+      var sobrescrever = true;
+      if(conflitos.length){
+        sobrescrever = confirm('Há campos já preenchidos (' + conflitos.join(', ') + '). Substituir pelos dados da Receita?\nOK = substituir tudo; Cancelar = preencher só os vazios.');
+      }
+      aplicar.forEach(function(p){ if(sobrescrever || !(p[0].value||'').trim()) p[0].value = p[1]; });
+      if(msg){ msg.textContent='dados preenchidos ✓' + (dados.situacao && dados.situacao.toUpperCase()!=='ATIVA' ? ' — atenção: situação cadastral '+dados.situacao : ''); msg.className='small text-success'; }
+    })
+    .catch(function(){ if(msg){ msg.textContent='sem conexão — preencha manualmente'; msg.className='small text-danger'; } });
+}
+</script>

@@ -464,7 +464,7 @@ function filtraDrop(inp){
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
-        <p class="small text-muted">Digite uma melhoria e tecle <b>Enter</b> — ela vira um item salvo na lista. Marque o check quando estiver implementada. Clique em "Copiar tudo" e cole no chat.</p>
+        <p class="small text-muted">Digite uma melhoria e tecle <b>Enter</b> — ela vira um item salvo na lista. Marque o check quando estiver implementada. Clique em "Copiar tudo" para copiar só os itens em aberto e cole no chat.</p>
         <div class="input-group input-group-sm mb-2">
           <input id="roadmapNovo" class="form-control" placeholder="Ex.: Na tela X, incluir campo Y..." autocomplete="off">
           <button class="btn btn-primary" type="button" onclick="addRoadmapItem()">Adicionar</button>
@@ -511,8 +511,10 @@ function filtraDrop(inp){
   window.toggleRoadmap=function(id){ fetch(URL_L+'/'+id+'/toggle',{method:'POST',headers:{'X-CSRFToken':CSRF}}).then(function(){ carregar(); }); };
   window.delRoadmap=function(id){ if(!confirm('Excluir este item?'))return; fetch(URL_L+'/'+id+'/del',{method:'POST',headers:{'X-CSRFToken':CSRF}}).then(function(){ carregar(); }); };
   window.copiarRoadmap=function(){
-    var txt=dados.map(function(it){ return (it.feito?'[x] ':'[ ] ')+'#'+it.id+' — '+it.texto; }).join('\n');
-    navigator.clipboard.writeText(txt).then(function(){ st.textContent='Copiado! Cole no chat.'; });
+    // [03/12] copia SÓ os itens em aberto (!feito); os já implementados ficam de fora.
+    var abertos=dados.filter(function(it){ return !it.feito; });
+    var txt=abertos.length ? abertos.map(function(it){ return '[ ] #'+it.id+' — '+it.texto; }).join('\n') : 'Nenhum item em aberto';
+    navigator.clipboard.writeText(txt).then(function(){ st.textContent=abertos.length ? 'Copiado '+abertos.length+' item(ns) em aberto! Cole no chat.' : 'Nenhum item em aberto.'; });
   };
   inp && inp.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); addRoadmapItem(); } });
 })();

@@ -243,7 +243,13 @@ def dashboard():
         nq = nq.filter_by(atividade_id=int(f_ativ))
     total_notinhas_mes = sum(float(n.valor) for n in nq.all())
 
+    from .models import Planta, UNIDADES_MEDIDA as _UN
     return render_template("admin/dashboard.html", pedidos=pedidos,
+        # [03/12 #62] listas pro modal "Alterar em lote"
+        plantas_lote=Planta.query.filter_by(ativo=True).order_by(Planta.nome).all(),
+        transportadoras_lote=Transportadora.query.filter_by(ativo=True).order_by(Transportadora.nome).all(),
+        cidades_lote=Cidade.query.filter_by(ativo=True).order_by(Cidade.nome).all(),
+        campos_lote=CAMPOS_LOTE,
         tipos=TipoMaterial.query.order_by(TipoMaterial.nome).all(),
         solicitantes=Usuario.query.filter(Usuario.papel.in_(["solicitante", "almoxarifado"])).order_by(Usuario.nome).all(),
         fornecedores=Fornecedor.query.order_by(Fornecedor.nome_fantasia).all(),
@@ -907,6 +913,117 @@ def editar_campos(sid):
     else:
         flash("Nada a alterar.", "info")
     return redirect(url_for("admin.solicitacao", sid=s.id))
+
+
+# [03/12 #62] Alteração EM LOTE: cada campo tem um checkbox "aplicar_<campo>"; só os marcados
+# são aplicados (valor vazio num campo opcional = limpar). Tipos: texto, int, data, fk, choice.
+CAMPOS_LOTE = [
+    # (nome, rótulo, tipo, obrigatório)
+    ("status", "Status", "choice", True),
+    ("material", "Material (descrição)", "texto", True),
+    ("quantidade", "Quantidade", "int", True),
+    ("unidade_medida", "Unidade", "texto", False),
+    ("fabricante", "Fabricante", "texto", False),
+    ("local_servico", "Local / frente de serviço", "texto", False),
+    ("link_similar", "Link de similar", "texto", False),
+    ("tipo_material_id", "Tipo de material", "fk", False),
+    ("planta_id", "Planta", "fk", False),
+    ("fornecedor_definido_id", "Fornecedor definido", "fk", False),
+    ("prazo_cotacao", "Prazo da cotação", "data", False),
+    ("prazo_recebimento", "Prazo de recebimento", "data", False),
+    ("frete_tipo", "Frete (CIF/FOB)", "choice", False),
+    ("frete_modalidade", "Modalidade do frete (FOB)", "choice", False),
+    ("transportadora_id", "Transportadora", "fk", False),
+    ("cidade_retirada_id", "Cidade de retirada", "fk", False),
+]
+
+
+@admin_bp.route("/solicitacoes/lote", methods=["POST"])
+@admin_required
+def alterar_em_lote():
+    """[03/12 #62] Altera vários campos de várias solicitações de uma vez. Respeita o filtro de
+    plantas permitidas do usuário, registra LogSolicitacao por solicitação (via _log, que já
+    trata Usuario x Colaborador) e _marcar_autor na quantidade. Não dispara e-mail por item."""
+    from .models import Planta, UNIDADES_MEDIDA
+    from .almox import _plantas_permitidas_ids
+    from .facilities import _marcar_autor
+    ids = [int(x) for x in request.form.getlist("ids") if x.isdigit()]
+    aplicar = [c for c in CAMPOS_LOTE if request.form.get(f"aplicar_{c[0]}")]
+    volta = request.referrer or url_for("admin.dashboard")
+    if not ids:
+        flash("Selecione ao menos uma solicitação para alterar em lote.", "warning")
+        return redirect(volta)
+    if not aplicar:
+        flash("Marque ao menos um campo para alterar.", "warning")
+        return redirect(volta)
+
+    # valida e converte os valores UMA vez (nada é gravado se algum for inválido)
+    novos = {}
+    for nome, rotulo, tipo, obrig in aplicar:
+        bruto = (request.form.get(nome) or "").strip()
+        if not bruto:
+            if obrig:
+                flash(f"Informe o valor de '{rotulo}' (ou desmarque o campo).", "danger")
+                return redirect(volta)
+            novos[nome] = None if tipo != "texto" else ""
+            continue
+        try:
+            if tipo == "int":
+                v = int(bruto)
+                if v <= 0:
+                    raise ValueError
+            elif tipo == "data":
+                v = datetime.strptime(bruto, "%Y-%m-%d").date()
+            elif tipo == "fk":
+                v = int(bruto)
+            else:
+                v = bruto
+        except ValueError:
+            flash(f"Valor inválido em '{rotulo}'.", "danger")
+            return redirect(volta)
+        if nome == "status" and v not in STATUS:
+            flash("Status inválido.", "danger"); return redirect(volta)
+        if nome == "frete_tipo" and v not in ("CIF", "FOB"):
+            flash("Frete deve ser CIF ou FOB.", "danger"); return redirect(volta)
+        if nome == "frete_modalidade" and v not in ("TRANSPORTADORA", "COLABORADOR"):
+            flash("Modalidade inválida.", "danger"); return redirect(volta)
+        novos[nome] = v
+    # FKs precisam existir
+    modelos_fk = {"tipo_material_id": TipoMaterial, "planta_id": Planta, "fornecedor_definido_id": Fornecedor,
+                  "transportadora_id": Transportadora, "cidade_retirada_id": Cidade}
+    for nome, modelo in modelos_fk.items():
+        if novos.get(nome) and not db.session.get(modelo, novos[nome]):
+            flash("Um dos cadastros escolhidos não existe mais.", "danger")
+            return redirect(volta)
+
+    q = Solicitacao.query.filter(Solicitacao.id.in_(ids))
+    ids_pl = _plantas_permitidas_ids()
+    if ids_pl:
+        q = q.filter(db.or_(Solicitacao.planta_id.in_(ids_pl), Solicitacao.planta_id.is_(None)))
+    alvo = q.all()
+    rot = {c[0]: c[1] for c in CAMPOS_LOTE}
+    alteradas = 0
+    for s in alvo:
+        mudou = []
+        for nome, v in novos.items():
+            atual = getattr(s, nome)
+            if (atual or None) == (v or None):
+                continue
+            if nome == "quantidade":
+                if s.quantidade_original is None:
+                    s.quantidade_original = s.quantidade
+                _marcar_autor(s, "quantidade_alterada_por")
+                s.quantidade_alterada_em = datetime.utcnow()
+            setattr(s, nome, v if v != "" else None)
+            mudou.append(f"{rot[nome]}: {atual if atual not in (None, '') else '-'} -> {v if v not in (None, '') else '-'}")
+        if mudou:
+            _log(s, "Alteração em lote — " + "; ".join(mudou))
+            alteradas += 1
+    db.session.commit()
+    flash(f"Alteração em lote concluída: {alteradas} de {len(alvo)} solicitação(ões) alterada(s)"
+          + (f" ({len(ids) - len(alvo)} ignorada(s) por permissão/inexistência)." if len(alvo) < len(ids) else "."),
+          "success" if alteradas else "info")
+    return redirect(volta)
 
 
 @admin_bp.route("/cotacao/marcar-enviada/<int:fid>", methods=["POST"])

@@ -8,7 +8,7 @@ from datetime import datetime
 from .models import (Solicitacao, TipoMaterial, Imagem, Comentario, LogSolicitacao,
                     Usuario, Fornecedor, Orcamento, UNIDADES_MEDIDA)
 from .storage import salvar_imagem
-from .util import contem_busca
+from .util import contem_busca, sem_acentos
 from .emails import enviar_email
 from .pdf import gerar_pdf_lista
 
@@ -55,6 +55,27 @@ def index():
         f_tipo=f_tipo, f_busca=f_busca, f_de=f_de, f_ate=f_ate, pode_criar=pode_criar)
 
 
+JANELA_DUPLICIDADE_HORAS = 24  # [03/12 #63] "solicitações recentes" = janela de 1 dia
+
+
+def _solicitacao_duplicada_recente(material):
+    """[03/12 #63] Devolve a Solicitacao mais recente com o mesmo material (normalizado) criada
+    nas últimas JANELA_DUPLICIDADE_HORAS, ou None. Compara em Python (sem_acentos) porque o
+    SQL não normaliza acento — a janela de 24h mantém o conjunto pequeno."""
+    from datetime import timedelta
+    alvo = " ".join(sem_acentos(material).split())
+    if not alvo:
+        return None
+    desde = datetime.utcnow() - timedelta(hours=JANELA_DUPLICIDADE_HORAS)
+    recentes = (Solicitacao.query.filter(Solicitacao.criado_em >= desde,
+                                         Solicitacao.status.notin_(["CANCELADA", "REPROVADA"]))
+                .order_by(Solicitacao.criado_em.desc()).all())
+    for r in recentes:
+        if " ".join(sem_acentos(r.material).split()) == alvo:
+            return r
+    return None
+
+
 @sol_bp.route("/nova", methods=["GET", "POST"])
 @login_required
 def nova():
@@ -79,6 +100,16 @@ def nova():
         if not s.material:
             flash("Informe o material.", "danger")
             return render_template("solicitante/nova.html", tipos=tipos, unidades=UNIDADES_MEDIDA)
+        # [03/12 #63] trava de duplicação: bloqueia se o MESMO item (descrição normalizada, sem
+        # acento/caixa/espaços extras) já foi incluído nas últimas 24h (qualquer solicitante,
+        # qualquer status exceto CANCELADA/REPROVADA). Mostra a solicitação existente.
+        dup = _solicitacao_duplicada_recente(s.material)
+        if dup:
+            flash(f"Item duplicado: '{dup.material}' já foi incluído na solicitação Nº {dup.id} "
+                  f"em {dup.criado_em.strftime('%d/%m/%Y %H:%M')} (por {dup.solicitante_display}). "
+                  f"Aguarde 24h ou use a solicitação existente.", "danger")
+            return render_template("solicitante/nova.html", tipos=tipos, unidades=UNIDADES_MEDIDA,
+                                   duplicada=dup, form=request.form)
         db.session.add(s)
         db.session.flush()
         for f in request.files.getlist("imagens"):

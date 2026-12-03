@@ -40,7 +40,7 @@
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-  <div><h4 class="mb-0">Programação de atividades</h4><p class="text-muted small mb-0">Clique num dia para filtrar; clique em vários para acumular</p></div>
+  <div><h4 class="mb-0">Programação de atividades</h4><p class="text-muted small mb-0">Clique num dia para filtrar só ele (sem recarregar); clique em vários para acumular</p></div>
   <div class="d-flex gap-2">
     <a class="btn btn-sm btn-outline-secondary" id="btnResumo" href="#">📄 Resumo diário</a>
     <a class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalAusencia" href="#">🏖 Ausência/Férias</a>
@@ -56,9 +56,9 @@
 
 <div class="card mb-3"><div class="card-body">
   <div class="d-flex align-items-center gap-2 mb-2">
-    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('facilities.programacao', semana=offset_semanas-1, datas=datas_sel) }}">‹ Semana anterior</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('facilities.programacao', semana=offset_semanas-1) }}">‹ Semana anterior</a>
     <span class="text-muted small flex-grow-1 text-center">{{ inicio_janela.strftime('%d/%m') }} a {{ fim_janela.strftime('%d/%m/%Y') }}</span>
-    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('facilities.programacao', semana=offset_semanas+1, datas=datas_sel) }}">Semana seguinte ›</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('facilities.programacao', semana=offset_semanas+1) }}">Semana seguinte ›</a>
     <!-- [23/09 segunda leva] select de semanas — complementa Avançar/Voltar, pula direto -->
     <select class="form-select form-select-sm" style="max-width:220px" onchange="if(this.value!=='') window.location='{{ url_for('facilities.programacao') }}?semana=' + this.value">
       <option value="">Ir para semana...</option>
@@ -69,10 +69,12 @@
     <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('facilities.programacao') }}">Limpar</a>
   </div>
   <div id="calGrid" class="d-flex gap-2 flex-wrap"></div>
+  <!-- [03/12 #61] marcar/desmarcar todos os dias (filtragem client-side, sem reload) -->
+  <div class="mt-2"><button type="button" class="btn btn-sm btn-outline-secondary" id="btnTodosDias">Marcar/desmarcar todos os dias</button></div>
 </div></div>
 
 <div class="card"><div class="card-body">
-  <h6 class="mb-2">Atividades {% if datas_sel|length == 1 %}— {{ datas_sel[0][8:10] }}/{{ datas_sel[0][5:7] }}/{{ datas_sel[0][0:4] }}{% else %}— {{ datas_sel|length }} dias selecionados{% endif %}</h6>
+  <h6 class="mb-2">Atividades <span id="tituloDias" class="text-muted small"></span></h6>
   <div style="position:relative">
   <table class="table table-sm align-middle mb-0" id="tabelaAtividades">
     <thead class="table-light"><tr>
@@ -86,7 +88,7 @@
     </tr></thead>
     <tbody>
       {% for d in dias %}
-      <tr>
+      <tr data-dia="{{ d.data.isoformat() }}">
         <td class="small" data-sort="{{ d.data.strftime('%Y%m%d') }}">{{ d.data.strftime('%d/%m') }}</td>
         <td>{{ d.grupo.titulo }} <span class="text-muted small">(dia {{ d.ordem }}/{{ d.grupo.duracao_dias_uteis }})</span></td>
         <td class="small">{{ d.grupo.planta.nome if d.grupo.planta else '—' }}{% if d.grupo.predio %} · {{ d.grupo.predio.nome }}{% endif %}</td>
@@ -106,9 +108,8 @@
           {% endif %}
         </td>
       </tr>
-      {% else %}
-      <tr><td colspan="7" class="text-muted text-center py-3">Nenhuma atividade nos dias selecionados.</td></tr>
       {% endfor %}
+      <tr id="linhaVazia" style="display:none"><td colspan="7" class="text-muted text-center py-3">Nenhuma atividade nos dias/filtros selecionados.</td></tr>
     </tbody>
   </table>
   </div>
@@ -120,36 +121,57 @@ const hoje = "{{ hoje.strftime('%Y-%m-%d') }}";
 const datasSel = {{ datas_sel|tojson }};
 const grid = document.getElementById('calGrid');
 
-Object.keys(contagem).sort().forEach(function(iso){
+// [03/12 #61] seleção de dias 100% client-side. diasSel = Set de datas ISO; vazio nunca
+// acontece (voltar a vazio = todos os dias da janela). Linha só aparece se o dia dela está em
+// diasSel E passa nos filtros de coluna (ver aplicarFiltros no bloco abaixo).
+const diasJanela = Object.keys(contagem).sort();
+let diasSel = new Set(datasSel.filter(function(x){ return diasJanela.indexOf(x) !== -1; }));
+if (diasSel.size === 0) diasSel = new Set(diasJanela);
+const divsDias = {};
+
+function atualizarDias(){
+  diasJanela.forEach(function(iso){ divsDias[iso].classList.toggle('sel', diasSel.has(iso)); });
+  var t = document.getElementById('tituloDias');
+  if (diasSel.size === diasJanela.length) t.textContent = '— todos os dias (' + diasSel.size + ')';
+  else if (diasSel.size === 1) { var u = Array.from(diasSel)[0]; t.textContent = '— ' + u.slice(8,10) + '/' + u.slice(5,7) + '/' + u.slice(0,4); }
+  else t.textContent = '— ' + diasSel.size + ' dias selecionados';
+  var prim = Array.from(diasSel).sort()[0] || hoje;
+  document.getElementById('btnResumo').href = "{{ url_for('facilities.resumo_diario') }}?data=" + prim;
+  if (window.reaplicarFiltros) window.reaplicarFiltros();
+}
+
+diasJanela.forEach(function(iso){
   const d = new Date(iso + 'T00:00:00');
   const div = document.createElement('div');
-  const sel = datasSel.indexOf(iso) !== -1;
   const isHoje = iso === hoje;
-  div.className = 'cal2-dia' + (sel ? ' sel' : '') + (isHoje ? ' hoje' : '');
+  div.className = 'cal2-dia' + (isHoje ? ' hoje' : '');
   const titulos = contagem[iso];
   const tipTexto = titulos.length ? titulos.map(t => '• ' + t).join('<br>') : 'Sem atividades';
   div.innerHTML = '<div class="dow">' + d.toLocaleDateString('pt-BR',{weekday:'short'}) + '</div>'
     + '<div class="num">' + d.getDate() + '</div>'
     + '<div class="qtd">' + (titulos.length || '—') + '</div>'
     + '<div class="cal2-tip">' + tipTexto + '</div>';
-  div.onclick = function(ev){
-    // [fix] ACUMULA selecao: toggle deste dia na lista de datas, sem perder as outras já marcadas.
-    const params = new URLSearchParams(window.location.search);
-    let atuais = params.getAll('datas');
-    if (atuais.length === 0) atuais = datasSel.slice();
-    const idx = atuais.indexOf(iso);
-    if (idx === -1) atuais.push(iso); else atuais.splice(idx, 1);
-    if (atuais.length === 0) atuais = [hoje];
-    const novosParams = new URLSearchParams();
-    atuais.forEach(dt => novosParams.append('datas', dt));
-    novosParams.set('semana', '{{ offset_semanas }}');
-    window.location.href = "{{ url_for('facilities.programacao') }}?" + novosParams.toString();
+  div.onclick = function(){
+    if (diasSel.size === diasJanela.length) {
+      diasSel = new Set([iso]);            // todos marcados -> isola o dia clicado
+    } else if (diasSel.has(iso)) {
+      diasSel.delete(iso);
+      if (diasSel.size === 0) diasSel = new Set(diasJanela);   // desmarcou o último -> volta a todos
+    } else {
+      diasSel.add(iso);                    // acumula
+    }
+    atualizarDias();
   };
+  divsDias[iso] = div;
   grid.appendChild(div);
 });
+document.getElementById('btnTodosDias').onclick = function(){
+  // alterna: se já está tudo marcado, "desmarcar" = nada filtrado a mais -> mantém todos
+  // (vazio não existe); se parcial, marca todos.
+  diasSel = new Set(diasJanela);
+  atualizarDias();
+};
 
-// Resumo diário: usa o primeiro dia selecionado
-document.getElementById('btnResumo').href = "{{ url_for('facilities.resumo_diario') }}?data=" + (datasSel[0] || hoje);
 
 // [item novo] Filtro estilo Excel: cada coluna tem um funil que abre um dropdown com os
 // valores DISTINTOS daquela coluna (checkboxes marcar/desmarcar), busca dentro do dropdown,
@@ -160,7 +182,7 @@ document.getElementById('btnResumo').href = "{{ url_for('facilities.resumo_diari
   if (!tabela) return;
   var thead = tabela.querySelector('thead');
   var tbody = tabela.querySelector('tbody');
-  var linhas = Array.from(tbody.querySelectorAll('tr')).filter(function(tr){ return tr.children.length > 1; });
+  var linhas = Array.from(tbody.querySelectorAll('tr[data-dia]'));
   var escondidosPorCol = {}; // {colIndex: Set(valoresEscondidos)}
   // [item novo] "Cancelada" some da lista por padrão ao abrir a tela — só aparece se o
   // usuário for no filtro da coluna Status e marcar explicitamente pra mostrar.
@@ -171,8 +193,9 @@ document.getElementById('btnResumo').href = "{{ url_for('facilities.resumo_diari
   }
 
   function aplicarFiltros(){
+    var visiveis = 0;
     linhas.forEach(function(tr){
-      var mostrar = true;
+      var mostrar = diasSel.has(tr.dataset.dia);   // [03/12 #61] filtro de dia (calendário)
       Object.keys(escondidosPorCol).forEach(function(col){
         if (!mostrar) return;
         var td = tr.children[parseInt(col)];
@@ -181,8 +204,12 @@ document.getElementById('btnResumo').href = "{{ url_for('facilities.resumo_diari
         if (escondidosPorCol[col].has(v)) mostrar = false;
       });
       tr.style.display = mostrar ? '' : 'none';
+      if (mostrar) visiveis++;
     });
+    document.getElementById('linhaVazia').style.display = visiveis ? 'none' : '';
   }
+  window.reaplicarFiltros = aplicarFiltros;
+  atualizarDias();   // [03/12 #61] estado inicial (todos os dias) + aplica filtros
   aplicarFiltros();  // aplica o filtro inicial (Cancelada escondida) assim que a página carrega
   document.querySelector('th[data-col="5"]').classList.add('tem-filtro-ativo');
 
@@ -236,6 +263,7 @@ document.getElementById('btnResumo').href = "{{ url_for('facilities.resumo_diari
       var rotuloDesc = tipo === 'num' ? '9→1' : 'Z→A';
       dropdown.innerHTML =
         '<input type="text" class="busca-valores" placeholder="Pesquisar...">' +
+        '<label class="valor-item"><input type="checkbox" class="chk-todos"> <b>(Marcar/desmarcar todos)</b></label>' +
         '<div class="ordenar-btns"><button data-dir="asc">' + rotuloAsc + '</button><button data-dir="desc">' + rotuloDesc + '</button></div>' +
         '<div class="lista-valores"></div>' +
         '<div class="rodape-btns"><button class="btn-limpar">Limpar</button><button class="btn-aplicar">Aplicar</button></div>';
@@ -257,6 +285,12 @@ document.getElementById('btnResumo').href = "{{ url_for('facilities.resumo_diari
           });
       }
       redesenharLista('');
+      // [03/12 #61] marcar/desmarcar todos os valores (visíveis na busca) do filtro da coluna
+      var chkTodos = dropdown.querySelector('.chk-todos');
+      chkTodos.checked = !escondidos.size;
+      chkTodos.addEventListener('change', function(){
+        listaEl.querySelectorAll('input[type=checkbox]').forEach(function(c){ c.checked = chkTodos.checked; });
+      });
 
       dropdown.querySelector('.busca-valores').addEventListener('input', function(e){
         redesenharLista(e.target.value);
@@ -275,6 +309,7 @@ document.getElementById('btnResumo').href = "{{ url_for('facilities.resumo_diari
             return 0;
           });
           linhas.forEach(function(tr){ tbody.appendChild(tr); });
+          tbody.appendChild(document.getElementById('linhaVazia'));
         });
       });
 

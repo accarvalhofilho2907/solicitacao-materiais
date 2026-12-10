@@ -353,7 +353,7 @@ def sync_equipes(equipe_ids=None, calculo=None):
             datas = calc.datas_bloco(g, s, e)
             g.data_inicio = calc.cal.dates[s]
             g.tipo = "FIXA" if eq.fixa else "NORMAL"
-            g.duracao_dias_uteis = None if eq.fixa else g.ag_l
+            g.duracao_dias_uteis = 1 if eq.fixa else max(1, g.ag_l or 1)   # [10/12] nunca None: coluna NOT NULL em produção
             g.quilometragem_ativa = (eq.leitura == "km")
             g.maquina_horimetro_id = eq.maquina_id if eq.leitura == "horimetro" else None
             g.encerrada = False
@@ -447,7 +447,8 @@ def aplicar_estado(est, calc):
         if raw.startswith("tmp-"):
             if raw in novos:
                 raise ErroAgenda("Atividade repetida no estado.")
-            g = AtividadeGrupo(titulo="(sem título)", data_inicio=hoje, tipo="NORMAL")
+            g = AtividadeGrupo(titulo="(sem título)", data_inicio=hoje, tipo="NORMAL",
+                               duracao_dias_uteis=1)   # [10/12] o Postgres de produção ainda tem NOT NULL nesta coluna
             _marcar_autor(g, "criado_por")
             db.session.add(g)
             novos[raw] = g

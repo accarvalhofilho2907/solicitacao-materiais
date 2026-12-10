@@ -5238,3 +5238,16 @@ Decisoes do Antonio incorporadas ao prototipo e ao sistema:
 
 IMPLEMENTADO (codigo): app/agenda.py (motor de posicao, sincronizacao de AtividadeDia, API JSON, cadastro de equipes), modelos Ag* e colunas ag_* em AtividadeGrupo, hora_inicio/hora_fim em AtividadeDia, templates facilities/agenda.html e agenda_equipes.html, menu "Agenda por equipe", integracao com Preencher (colaborador escalado ve a atividade) e cascata apos aprovacao. Documentacao em docs/agenda/.
 PENDENTE: teste em navegador real e em Postgres; arrasto por toque no celular; #64 (quem aprova cancelamento pedido por outro usuario); motivo obrigatorio da pausa; Retomar com opcao de empurrar; Civil I+II empurrando as duas filas; contador de pendencias de aprovacao na tela da agenda; rascunho do Dia so em memoria (recarregar perde o que nao foi publicado).
+
+
+---
+
+## AGENDA POR EQUIPE: NOVOS PEDIDOS (10/12) - AGUARDANDO "IMPLEMENTAR"
+
+BUG: "Publicar o dia" deu Erro 500 no servidor. Aguardando a mensagem/traceback completo (log do Render) para corrigir.
+
+Pedidos:
+1. Botao "+" depois das equipes (Dia e Semana) para criar equipe nova na hora (nome, leitura horimetro/km/nenhuma, fixa, empresa), sem precisar ir ao cadastro de equipes.
+2. Filtro por empresa na programacao, com multipla selecao (mostrar so as equipes das empresas marcadas; vale para Dia e Semana).
+3. Ao clicar em "+ Adicionar outra atividade a esta equipe", perguntar quais colaboradores executaram essa atividade (as vezes so 1 ou 2). Implica escala POR ATIVIDADE (AgEscala com atividade), nao so por equipe.
+4. Encarregado ve todas as atividades da sua equipe, coloca as fotos e ele mesmo aprova. Implica: vincular o Encarregado as equipes e permitir o Encarregado preencher em nome da equipe e aprovar o proprio preenchimento (hoje quem preenche e quem aprova sao telas/papeis separados).

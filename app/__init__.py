@@ -137,6 +137,13 @@ def _light_migrate():
             db.session.commit()
         except Exception:
             db.session.rollback()
+        # [10/12 agenda] atividade FIXA/da agenda pode não ter duração: a tabela antiga criou
+        # duracao_dias_uteis como NOT NULL (o modelo já diz nullable). Relaxa a restrição.
+        try:
+            db.session.execute(text('ALTER TABLE sf_atividades_grupo ALTER COLUMN duracao_dias_uteis DROP NOT NULL'))
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
     # Backfill: todos os cadastros em MAIÚSCULAS (item 88). Idempotente.
     _maiusculas_cadastros(insp)
     _migrar_solicitante_nome()

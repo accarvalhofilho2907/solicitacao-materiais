@@ -1631,6 +1631,24 @@ class AtividadeGrupo(db.Model):
     criado_por_usuario_id = db.Column(db.ForeignKey("usuarios.id"))
     criado_por_colaborador_id = db.Column(db.ForeignKey("almox_colaboradores.id"))
     criado_em = db.Column(db.DateTime, default=datetime.utcnow)
+    # [10/12 agenda] Colunas do planejador "Agenda por equipe" (app/agenda.py). Atividades antigas
+    # têm tudo isto NULL (ag_equipe_id NULL e ag_status NULL) e seguem o comportamento de sempre.
+    ag_equipe_id = db.Column(db.ForeignKey("ag_equipes.id"))
+    ag_ordem = db.Column(db.Integer)                  # posição na cadeia da equipe
+    ag_travada = db.Column(db.Boolean, default=False)  # data travada (começa em ag_s)
+    ag_s = db.Column(db.Date)                         # data travada pedida pelo usuário (quando ag_travada)
+    ag_par = db.Column(db.Boolean, default=False)     # extra no mesmo dia: não entra na cadeia
+    ag_critica = db.Column(db.Boolean, default=False)
+    ag_conj = db.Column(db.String(80))                # liga blocos de equipes que trabalham juntas
+    ag_l = db.Column(db.Integer)                      # dias úteis ocupados (inclui dias pulados em ag_sk)
+    ag_tm_json = db.Column(db.Text)                   # {"AAAA-MM-DD": {"ini":"07:00","fim":"17:00"}}
+    ag_sk_json = db.Column(db.Text)                   # ["AAAA-MM-DD", ...] dias sem atividade
+    ag_status = db.Column(db.String(12))              # AGENDADA | FILA | PAUSADA | ARQUIVADA
+    ag_pausada_em = db.Column(db.Date)
+    ag_ancora = db.Column(db.Date)                    # início da cadeia da equipe (1º bloco não travado)
+    ag_rem_motivo = db.Column(db.Text)                # pedido de remoção da fila (aguarda o Admin)
+    ag_rem_por = db.Column(db.String(160))
+    ag_rem_em = db.Column(db.DateTime)
 
     planta = db.relationship("Planta")
     predio = db.relationship("Predio")
@@ -1732,6 +1750,9 @@ class AtividadeDia(db.Model):
     # normalmente (decisão de implementação: campo novo, não pedido explicitamente no roadmap
     # mas necessário pra distinguir esse fluxo do preenchimento normal na tela de aprovação).
     nao_executada = db.Column(db.Boolean, default=False)
+    # [10/12 agenda] horário do dia, vindo do "Publicar o dia" da Agenda (texto "07:00")
+    hora_inicio = db.Column(db.String(5))
+    hora_fim = db.Column(db.String(5))
 
     preenchimentos = db.relationship("RegistroPreenchimento", backref="dia",
                                      order_by="RegistroPreenchimento.criado_em",
@@ -1952,3 +1973,72 @@ class RDOEmpresa(db.Model):
     fornecedor = db.relationship("Fornecedor")
 
 
+# ============================================================================
+# [10/12 agenda] AGENDA POR EQUIPE — modelos do planejador (app/agenda.py)
+# ============================================================================
+
+class AgEquipe(db.Model):
+    """Equipe do planejador. leitura: "" | "horimetro" | "km". fixa = atividade contínua."""
+    __tablename__ = "ag_equipes"
+    id = db.Column(db.Integer, primary_key=True)
+    nome = db.Column(db.String(120), nullable=False)
+    leitura = db.Column(db.String(12), default="")
+    fixa = db.Column(db.Boolean, default=False)
+    fornecedor_id = db.Column(db.ForeignKey("fornecedores.id"))
+    maquina_id = db.Column(db.ForeignKey("sf_maquinario_pesado_terceiro.id"))
+    ordem = db.Column(db.Integer, default=0)
+    ativa = db.Column(db.Boolean, default=True)
+
+    fornecedor = db.relationship("Fornecedor")
+    maquina = db.relationship("MaquinarioPesadoTerceiro")
+
+
+class AgEscala(db.Model):
+    """Quem trabalha em cada equipe numa data PUBLICADA."""
+    __tablename__ = "ag_escalas"
+    id = db.Column(db.Integer, primary_key=True)
+    data = db.Column(db.Date, nullable=False, index=True)
+    equipe_id = db.Column(db.ForeignKey("ag_equipes.id"), nullable=False)
+    colaborador_id = db.Column(db.ForeignKey("almox_colaboradores.id"), nullable=False)
+    __table_args__ = (db.UniqueConstraint("data", "equipe_id", "colaborador_id", name="uq_ag_escala"),)
+
+
+class AgPublicacao(db.Model):
+    """Dia publicado (uma linha por data)."""
+    __tablename__ = "ag_publicacoes"
+    id = db.Column(db.Integer, primary_key=True)
+    data = db.Column(db.Date, nullable=False, unique=True)
+    publicado_em = db.Column(db.DateTime, default=datetime.utcnow)
+    por_nome = db.Column(db.String(160))
+
+
+class AgHistorico(db.Model):
+    """Histórico de publicações/republicações de um dia."""
+    __tablename__ = "ag_historicos"
+    id = db.Column(db.Integer, primary_key=True)
+    data = db.Column(db.Date, nullable=False, index=True)
+    em = db.Column(db.DateTime, default=datetime.utcnow)
+    por_nome = db.Column(db.String(160))
+    tipo = db.Column(db.String(60))          # "Publicação inicial" | "Republicação"
+    linhas_json = db.Column(db.Text)         # lista de textos
+
+
+class AgRemocaoLog(db.Model):
+    """Log das remoções de fila decididas pelo Admin (aprovadas ou recusadas)."""
+    __tablename__ = "ag_remocoes_log"
+    id = db.Column(db.Integer, primary_key=True)
+    grupo_id = db.Column(db.Integer)         # sem FK: na aprovação a atividade é apagada
+    titulo = db.Column(db.String(200))
+    motivo = db.Column(db.Text)
+    pedido_por = db.Column(db.String(160))
+    pedido_em = db.Column(db.DateTime)
+    status = db.Column(db.String(30))        # "Remoção aprovada" | "Remoção recusada"
+    decidido_por = db.Column(db.String(160))
+    decidido_em = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class AgConfig(db.Model):
+    """Linha única (id=1): versão da agenda, para controle otimista de concorrência."""
+    __tablename__ = "ag_config"
+    id = db.Column(db.Integer, primary_key=True)
+    versao = db.Column(db.Integer, nullable=False, default=1)

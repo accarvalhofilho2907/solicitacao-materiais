@@ -38,6 +38,7 @@
     <h6 class="mb-0">{{ d.grupo.titulo }}
       <span class="text-muted small">— dia {{ d.ordem }} de {{ d.grupo.duracao_dias_uteis }}</span>
       {% if d.grupo.eh_fixa %}<span class="badge bg-secondary">fixa</span>{% endif %}
+      {% if d.hora_inicio and d.hora_fim %}<span class="badge bg-info text-dark">{{ d.hora_inicio }}–{{ d.hora_fim }}</span>{% endif %}{# [10/12 agenda] horário publicado #}
       {% if d.nao_executada %}<span class="badge bg-danger">não executada</span>
       {% elif d.status == 'APROVADA' %}<span class="badge bg-success">aprovada</span>
       {% elif d.status == 'AGUARDANDO_APROVACAO' %}<span class="badge bg-warning text-dark">aguardando aprovação</span>

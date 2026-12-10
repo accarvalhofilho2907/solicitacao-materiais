@@ -211,6 +211,7 @@
       <div class="sb-subsec">Facilities<span class="chev2">▾</span></div>
       {{ item('facilities.preencher_escolher','check','Preencher minha atividade') }}
       {{ item('facilities.programacao','doc','Programação de atividades') }}
+      {{ item('agenda.index','doc','Agenda por equipe') }}
       {{ item('facilities.aprovacao','check','Aprovação de atividades') }}
       {{ item('facilities.rdo','doc','Relatório Diário de Obra') }}
       {{ item('facilities.painel_horimetros','chart','Painel de Horímetros') }}
@@ -254,6 +255,7 @@
       {{ item('facilities.preencher_escolher','check','Preencher minha atividade') }}
       {% if perm.pode_facilities %}{{ item('facilities.inspecionar','box','Inspecionar (checklist)') }}{% endif %}
       {% if perm.pode_ver_programacao %}{{ item('facilities.programacao','doc','Programação de atividades') }}{% endif %}
+      {% if perm.pode_ver_programacao %}{{ item('agenda.index','doc','Agenda por equipe') }}{% endif %}
       {% if perm.eh_encarregado_campo %}{{ item('facilities.aprovacao','check','Aprovação de atividades') }}{% endif %}
       {% if perm.pode_rdo %}{{ item('facilities.rdo','doc','Relatório Diário de Obra') }}{% endif %}
 

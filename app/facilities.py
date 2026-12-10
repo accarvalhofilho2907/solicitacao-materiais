@@ -357,6 +357,8 @@ def _garantir_dias_fixa_ate(data_alvo):
     semanas — cobre o caso de "pular pra daqui 90 dias e a atividade já aparecer")."""
     grupos_fixa_ativos = AtividadeGrupo.query.filter_by(tipo="FIXA", encerrada=False).all()
     for grupo in grupos_fixa_ativos:
+        if grupo.ag_equipe_id:
+            continue  # [10/12 agenda] atividade da Agenda: os dias são sincronizados por app/agenda.py
         ultimo_dia = max(grupo.dias, key=lambda d: d.data) if grupo.dias else None
         proxima_data = (ultimo_dia.data + timedelta(days=1)) if ultimo_dia else grupo.data_inicio
         ultima_ordem = ultimo_dia.ordem if ultimo_dia else 0
@@ -1117,7 +1119,11 @@ def preencher_escolher():
     q = AtividadeDia.query.join(AtividadeColaborador, AtividadeColaborador.grupo_id == AtividadeDia.grupo_id)
     if ids_visiveis:
         q = q.filter(AtividadeColaborador.colaborador_id.in_(ids_visiveis))
-    dias_disponiveis = sorted({d.data for d in q.all() if d.data <= date.today()}, reverse=True)
+    datas_ok = {d.data for d in q.all() if d.data <= date.today()}
+    # [10/12 agenda] também os dias das equipes em que o colaborador está na escala publicada
+    from .agenda import dias_da_escala
+    datas_ok |= {d.data for d in dias_da_escala(ids_visiveis) if d.data <= date.today()}
+    dias_disponiveis = sorted(datas_ok, reverse=True)
     return render_template("facilities/preencher_escolher.html", dias_disponiveis=dias_disponiveis, hoje=date.today())
 
 
@@ -1138,6 +1144,11 @@ def preencher_dia(data_str):
     if ids_visiveis:
         q = q.filter(AtividadeColaborador.colaborador_id.in_(ids_visiveis))
     minhas_atividades = q.all()
+    # [10/12 agenda] soma as atividades da(s) equipe(s) em que o colaborador está na escala publicada
+    # deste dia (sem tirar nada do comportamento por AtividadeColaborador).
+    from .agenda import dias_da_escala
+    _ja = {a.id for a in minhas_atividades}
+    minhas_atividades += [a for a in dias_da_escala(ids_visiveis, data_d) if a.id not in _ja and a.status != "CANCELADA"]
     # [19/09] dias_restantes do dia anterior (e o esperado calculado na criação, pro 1o dia) —
     # usado no template pra mostrar ao colaborador a referência antes de digitar.
     dias_restantes_anterior_por_dia = {}
@@ -1177,6 +1188,8 @@ def preencher_dia(data_str):
         # mas a rota aceitava preencher qualquer um. Agora valida de verdade: só quem participa
         # da atividade (ou é Encarregado da empresa dela, ou Admin/Master) pode preencher.
         eh_participante = colab_id and any(ac.colaborador_id in ids_visiveis for ac in dia.grupo.colaboradores)
+        from .agenda import dia_escalado  # [10/12 agenda] escalado na equipe do dia também pode preencher
+        eh_participante = eh_participante or (colab_id and dia_escalado(dia, ids_visiveis))
         eh_gestor = current_user.is_authenticated and (getattr(current_user, "is_admin", False)
                     or getattr(current_user, "is_master", False))
         if not eh_participante and not eh_gestor:
@@ -1320,6 +1333,8 @@ def _pode_marcar_dia(dia, colab_id, ids_visiveis):
     """[23/09 segunda leva] mesma checagem de permissão usada no POST normal de preencher_dia
     — reaproveitada pelos 2 botões novos (não executada / finalizada 100%)."""
     eh_participante = colab_id and any(ac.colaborador_id in ids_visiveis for ac in dia.grupo.colaboradores)
+    from .agenda import dia_escalado  # [10/12 agenda]
+    eh_participante = eh_participante or (colab_id and dia_escalado(dia, ids_visiveis))
     eh_gestor = current_user.is_authenticated and (getattr(current_user, "is_admin", False)
                 or getattr(current_user, "is_master", False))
     return eh_participante or eh_gestor
@@ -1422,6 +1437,8 @@ def preencher_horimetro(data_str):
     colab_id, usuario_id = _quem_preencheu()
     ids_visiveis = _colaboradores_ids_visiveis_preencher(colab_id)
     eh_participante = colab_id and any(ac.colaborador_id in ids_visiveis for ac in dia.grupo.colaboradores)
+    from .agenda import dia_escalado  # [10/12 agenda]
+    eh_participante = eh_participante or (colab_id and dia_escalado(dia, ids_visiveis))
     eh_gestor = current_user.is_authenticated and (getattr(current_user, "is_admin", False)
                 or getattr(current_user, "is_master", False))
     if not eh_participante and not eh_gestor:
@@ -1515,6 +1532,8 @@ def preencher_quilometragem(data_str):
     colab_id, usuario_id = _quem_preencheu()
     ids_visiveis = _colaboradores_ids_visiveis_preencher(colab_id)
     eh_participante = colab_id and any(ac.colaborador_id in ids_visiveis for ac in dia.grupo.colaboradores)
+    from .agenda import dia_escalado  # [10/12 agenda]
+    eh_participante = eh_participante or (colab_id and dia_escalado(dia, ids_visiveis))
     eh_gestor = current_user.is_authenticated and (getattr(current_user, "is_admin", False)
                 or getattr(current_user, "is_master", False))
     if not eh_participante and not eh_gestor:
@@ -1621,6 +1640,19 @@ def aprovacao():
     return render_template("facilities/aprovacao.html", pendentes=pendentes, aguardando_rdo=aguardando_rdo)
 
 
+def _ag_recalcular_apos_aprovar(dia):
+    """[10/12 agenda] Só atua em atividade da Agenda (ag_equipe_id): recalcula `ag_l` do bloco e
+    re-sincroniza a equipe (cascata). Nunca derruba a aprovação: falha é ignorada."""
+    if not getattr(dia.grupo, "ag_equipe_id", None):
+        return
+    try:
+        from .agenda import recalcular_apos_aprovacao
+        recalcular_apos_aprovacao(dia)
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("[agenda] falha ao recalcular após aprovação do dia %s", dia.id)
+
+
 def _validar_e_gravar_percentual_dia(dia, valor_atual_percentual=None):
     """[23/09 reformulacao RDO] Grava o "% do dia" (AtividadeDia.percentual) informado pelo
     ENCARREGADO na aprovação. Obrigatório pra atividade NORMAL; ignorado pra FIXA. Trava:
@@ -1686,6 +1718,7 @@ def aprovar_dia(dia_id):
     else:
         novas_fallback_local = False
     db.session.commit()
+    _ag_recalcular_apos_aprovar(dia)  # [10/12 agenda]
     if novas_fallback_local:
         flash("⚠️ Atenção: foto(s) salvas num armazenamento temporário (Cloudinary indisponível no momento) — "
               "podem se perder no próximo deploy.", "warning")
@@ -1749,6 +1782,7 @@ def retificar_dia(dia_id):
     else:
         novas_fallback_local = False
     db.session.commit()
+    _ag_recalcular_apos_aprovar(dia)  # [10/12 agenda]
     if novas_fallback_local:
         flash("⚠️ Atenção: foto(s) salvas num armazenamento temporário (Cloudinary indisponível no momento) — "
               "podem se perder no próximo deploy.", "warning")

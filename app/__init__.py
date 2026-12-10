@@ -534,6 +534,7 @@ def create_app():
     from .notinhas import notinhas_bp
     from .relatorios import relatorios_bp
     from .facilities import facilities_bp
+    from .agenda import agenda_bp  # [10/12 agenda]
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(sol_bp)
@@ -543,6 +544,7 @@ def create_app():
     app.register_blueprint(notinhas_bp)
     app.register_blueprint(relatorios_bp)
     app.register_blueprint(facilities_bp)
+    app.register_blueprint(agenda_bp)  # [10/12 agenda]
 
     @app.route("/uploads/<path:nome>")
     def uploads(nome):

@@ -5064,6 +5064,95 @@ PROXIMO PASSO: aguardando ordem explicita ("pode rodar"/"implementar") e respost
 
 PROXIMO PASSO: aguardando "implementar" do Antonio (e a definicao do #64).
 
+### ================== SOLICITACAO REGISTRADA: NOVA AGENDA POR EQUIPE (REDESENHO DA PROGRAMACAO) (09/12) ==================
+NADA FOI IMPLEMENTADO — registrado conforme a regra fixa. Antonio nao gosta da forma atual da
+Programacao de Atividades e pediu uma proposta baseada em outros sistemas (agenda por recurso:
+Procore/Smartsheet/Fieldwire). Mockup interativo mostrado no chat e aprovado como direcao.
+
+REQUISITOS DE CONTEXTO: maquinario com horimetro inicio/fim; km inicio/fim; atividades SPOT e FIXAS;
+equipes: Solda, Pintura, Pa carregadeira, Pa carregadeira extra, Retroescavadeira, Motoniveladora,
+Basculhante, Equipe Civil I, Civil II (as vezes juntas), Limpeza Predial etc. Colaborador posta as
+fotos e define andamento (% ou dias que faltam); Encarregado aprova e gera o RDO diario; Supervisor
+de Facilities (Antonio) aprova o RDO. TUDO precisa ser simples no CELULAR (mobile-first).
+
+PROPOSTA:
+1) AGENDA SEMANAL POR EQUIPE: linhas = equipes/maquinas, colunas = dias (Seg-Sex). Celula = chip
+   colorido pelo status (verde aprovada, amarelo enviada/aguardando encarregado, cinza programada,
+   vermelho atrasada); icones: fixa (repeat), horimetro (gauge), quilometragem (route). Toque num chip
+   mostra detalhe; arrastar reprograma; toque em celula vazia cria atividade ja com equipe+dia.
+   Visoes Semana/Dia/Lista. No celular: 1 dia por vez (swipe), lista de equipes com cartao.
+2) EQUIPE COMO CADASTRO (recurso): atividade escolhe a EQUIPE; o ENCARREGADO escolhe os colaboradores
+   da equipe e o sistema PRE-SELECIONA os mesmos da ULTIMA vez (decisao do Antonio). Civil I + Civil II
+   juntas = 1 atividade ligada a 2 equipes (aparece nas 2 linhas). Conflito de agenda visivel na grade.
+3) HORIMETRO/KM como propriedade da MAQUINA/linha (nao checkbox da atividade) — maquina com
+   horimetro ou km ja avisa na agenda; resolve a exclusividade horimetro x km.
+4) SPOT e FIXA na mesma grade (fixa = linha continua, sem %, so' fotos).
+5) CELULAR por papel: Colaborador "Meu dia" (cartao por atividade: fotos, andamento 0/25/50/75/100 ou
+   "faltam N dias", horimetro/km no mesmo cartao, botao Enviar); Encarregado "Aprovar e gerar RDO"
+   (lista com miniatura/%/fotos, aprovar em lote, atividade sem foto/% volta ao colaborador, botao
+   "Gerar RDO por empresa"); Supervisor "Aprovar RDO" (resumo: pessoas, equipamentos, atividades,
+   horas de maquina, ocorrencias; Aprovar / Devolver com comentario).
+DECISOES DO ANTONIO (09/12):
+- Equipe: escolhe a equipe; Encarregado escolhe os colaboradores; sistema puxa o pre-definido da
+  ultima vez.
+- MIGRACAO: NOVA TELA separada, acesso SOMENTE para ADMIN MASTER (Programacao atual continua intacta
+  pros demais; sem risco pro uso diario). Depois de validada, decide-se substituir.
+ETAPAS SUGERIDAS: (a) cadastro de Equipes + modelo de dados; (b) agenda semanal (Admin Master);
+(c) "Meu dia" mobile; (d) aprovacao em lote + gerar RDO; (e) aprovacao do RDO pelo Supervisor.
+PERGUNTAS A FECHAR NA HORA DE IMPLEMENTAR: quais maquinas/equipes iniciais cadastrar; se a nova
+agenda cria as MESMAS AtividadeGrupo/AtividadeDia do sistema atual (recomendado, pra reaproveitar
+preenchimento/aprovacao/RDO/horimetro/km) ou tabelas novas.
+
+PROXIMO PASSO: aguardando ordem ("pode rodar"/"implementar") — sugerido comecar pela etapa (a)+(b).
+
+### COMPLEMENTO (09/12): EFEITO CASCATA QUANDO UMA ATIVIDADE SE ESTENDE — DECISOES DO ANTONIO
+Pergunta do Antonio: como ficam as proximas atividades quando uma se estende alem do programado
+(as proximas precisam estender/deslocar tambem). Simulacao interativa mostrada no chat.
+REGRAS CONFIRMADAS:
+- Cada atividade na fila de uma equipe e' ENCADEADA (comeca quando a anterior termina) ou de DATA
+  TRAVADA (prazo fixo, ex.: contrato). PADRAO: ENCADEADA (decisao do Antonio); "data travada" e'
+  marcada so' quando houver prazo fixo. Atividade FIXA nunca e' empurrada.
+- Quando a atividade A se estende (colaborador informa mais dias / Encarregado adiciona dias — o
+  sistema ja' gera os dias extras hoje via `dias_restantes`, `gerado_por_crescimento` e checagem
+  `_checar_conflito_colaborador`): as ENCADEADAS seguintes da mesma equipe se deslocam pelos mesmos
+  dias uteis (`_gerar_dias_uteis`, pulando fim de semana/feriado); as de DATA TRAVADA NAO se movem —
+  se passarem a conflitar, ficam VERMELHAS com aviso e o Encarregado decide (liberar a data ou
+  encurtar a anterior).
+- COMPORTAMENTO PADRAO: EMPURRAR COM PREVIA — o Encarregado ve "isso empurra B e D em +N dias" e
+  CONFIRMA antes de mudar qualquer coisa (opcoes: confirmar empurrao / so' registrar aviso / ajustar
+  manualmente). NUNCA empurra em silencio.
+- Equipes juntas (Civil I + Civil II na mesma atividade): o atraso empurra a fila das DUAS equipes.
+- Fim antecipado ("Finalizada 100%"): o sistema apenas SUGERE puxar as proximas pra frente, nao puxa
+  sozinho.
+MODELO (a detalhar na implementacao): relacao "sucessora/encadeada" entre AtividadeGrupo da mesma
+equipe (ordem na fila + flag `data_travada`), reaproveitando a logica de geracao de dias extras e de
+conflito ja' existente; reprogramar "todas_restantes" hoje so' desloca dias do MESMO grupo — o novo
+fluxo desloca grupos sucessores.
+
+PROXIMO PASSO: aguardando "implementar" (entra junto da etapa de agenda por equipe).
+
+### COMPLEMENTO (09/12): ATIVIDADE PAUSADA PARA INICIAR OUTRA — MANTER NO RADAR
+Pergunta do Antonio: ao pausar uma atividade pra iniciar outra, como manter no radar que a anterior
+ainda precisa terminar. Proposta aprovada (decisoes abaixo).
+- NOVO STATUS "PAUSADA" (diferente de "Nao executada", que vale so' pra 1 dia, e de "Cancelada").
+  Motivo OBRIGATORIO (prioridade, falta de material, aguardando maquina...). Progresso preservado
+  (% acumulado / dias_restantes guardados). Equipe/maquina ficam livres pra atividade nova (entra na
+  agenda como interrupcao). As ENCADEADAS que vinham depois da pausada nao ficam esperando — a fila
+  fecha o buraco.
+- RADAR: (1) agenda por equipe com faixa fixa "Pausadas (N)" no topo — equipe, % ja' feito, dias
+  uteis parada — e chip com icone de pausa na linha da equipe; (2) "Meu dia" e painel do Encarregado
+  com cartao "Retomar" + contador de dias parada; (3) ALERTA VERMELHO a partir de 5 DIAS UTEIS
+  PARADA (decisao do Antonio) — entra no Resumo Diario e na tela de Aprovacao como pendencia;
+  amarelo antes disso; (4) RDO mostra "Pausada — motivo" com % acumulado, SEM contar como atraso.
+- RETOMAR: botao "Retomar" recoloca os dias que faltavam no proximo vao livre da equipe; se nao
+  couber, empurra as encadeadas seguintes COM PREVIA (mesmo mecanismo da cascata de extensao).
+- PERMISSAO (decisao do Antonio): so' ENCARREGADO e ADMIN pausam/retomam; o colaborador pode PEDIR a
+  pausa no preenchimento, mas quem confirma (e retoma) e' o encarregado.
+- Modelo (a detalhar): status PAUSADA em AtividadeGrupo/AtividadeDia (`pausada_em`, `motivo_pausa`,
+  quem pausou via `_marcar_autor`), reaproveitando `dias_restantes`/`percentual_acumulado`.
+
+PROXIMO PASSO: aguardando "implementar" (entra junto da agenda por equipe).
+
 ### ================== QUARTA LEVA — IMPLEMENTADA E TESTADA (03/12) ==================
 ORDEM RECEBIDA pra implementar os itens #57, #58, #60, #61, #62, #63, #65 + "Copiar tudo". #44 cancelado
 e #64 sem definicao (NAO implementados). Testado em copia em /tmp (SQLite, test_client, Usuario e
@@ -5114,3 +5203,38 @@ Colaborador admin); JS conferido so' com `node --check` (sem navegador real).
 SMOKE: 13 URLs (Facilities, Admin/solicitacoes, Cadastros, Almox) = 200 como Usuario e como Colaborador admin.
 PENDENTE: teste de UI em navegador real (switch, calendario/filtros do #61, modal de lote, busca CNPJ);
 Postgres (so' SQLite); nenhuma coluna nova foi criada (sem mudanca em _light_migrate).
+
+---
+
+## AGENDA POR EQUIPE: AJUSTES DO PROTÓTIPO (09/12) — AGUARDANDO "IMPLEMENTAR"
+
+Decisões do Antonio:
+- Encarregado faz a programação; colaborador informa **dias que faltam** (não %). O "% do dia" sai da aprovação e do RDO.
+- Pausa: sem pedido de pausa pelo colaborador. Sem sugestão de "puxar próxima" quando termina antes. Criticidade é só destaque (não protege da cascata).
+- Equipe Munck adicionada (quilometragem).
+- Montar o dia: opção "Sem atividade neste dia" (a atividade atual ganha +1 dia); cartões recolhíveis; quadro "Sem equipe neste dia" com alocação rápida.
+- Semana: zoom +/−, navegar entre semanas, busca única por atividade/colaborador, clique não pode resetar a rolagem horizontal, arrastar (mouse ou dedo) para colocar entre outras atividades, Fila sem data abaixo da agenda.
+- Nova atividade = só o que precisa ser feito (+ crítica) e vai para a Fila sem data; o encarregado depois programa (dias, equipes, posição).
+- Posição na agenda: depois da última / como a próxima / data fixa travada / sem data.
+- Estender e bater em atividade travada: perguntar entre (a) alterar a travada, (b) dividir antes/depois da travada, (c) reagendar para depois da travada.
+- Horímetro e km: informar o INÍCIO do dia (travado ≥ último final) e, só após postar fotos, o FIM do dia; km pede placa e modelo.
+- Pendente de definição: motivo obrigatório da pausa; Retomar (próximo horário livre ou empurrar); Civil I+II juntas empurrarem as duas filas; #64.
+
+
+---
+
+## AGENDA POR EQUIPE: AJUSTES FINAIS E IMPLEMENTACAO (10/12)
+
+Decisoes do Antonio incorporadas ao prototipo e ao sistema:
+- Cards de equipe sempre recolhidos no Dia. Feriados cadastraveis na propria tela: a atividade pula o dia e termina um dia util depois.
+- Dia publicado fica bloqueado; "Publicado - Editar" libera; cada publicacao/republicacao grava historico (quando, quem, o que mudou).
+- Pendencias de publicacao recalculadas ao vivo; botao Publicar so habilita sem pendencias.
+- Alocar pessoa em equipe sem atividade e permitido (vira pendencia ate definir a atividade). Pessoa alocada fica em destaque ("novo").
+- Atividade fixa: colaborador nao reporta dias que faltam. Fim do dia: resumo (dias que faltam + programacao do proximo dia) com link do WhatsApp. Imagem da lista do dia por empresa (TG Melo / TM Neves).
+- Remover item da fila exige motivo e aprovacao do Admin (historico de remocoes).
+- Horimetro/km: informar inicio do dia e, so apos as fotos, o fim do dia.
+- A programacao do encarregado e a mesma programacao de atividades; a tela do colaborador continua sendo o Preencher.
+- Padroes adotados enquanto nao ha decisao: pausa sem motivo obrigatorio; Retomar entra no fim da fila da equipe; Civil I e II juntas = dois blocos independentes.
+
+IMPLEMENTADO (codigo): app/agenda.py (motor de posicao, sincronizacao de AtividadeDia, API JSON, cadastro de equipes), modelos Ag* e colunas ag_* em AtividadeGrupo, hora_inicio/hora_fim em AtividadeDia, templates facilities/agenda.html e agenda_equipes.html, menu "Agenda por equipe", integracao com Preencher (colaborador escalado ve a atividade) e cascata apos aprovacao. Documentacao em docs/agenda/.
+PENDENTE: teste em navegador real e em Postgres; arrasto por toque no celular; #64 (quem aprova cancelamento pedido por outro usuario); motivo obrigatorio da pausa; Retomar com opcao de empurrar; Civil I+II empurrando as duas filas; contador de pendencias de aprovacao na tela da agenda; rascunho do Dia so em memoria (recarregar perde o que nao foi publicado).
